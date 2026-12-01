@@ -42,6 +42,7 @@ check("hours_from('JAL FARM(1H)','AEON(3H)')", tgs.hours_from("JAL FARM(1H)", "A
 check("hours_from('AEON(2H)',None)", tgs.hours_from("AEON(2H)", None), "2H")
 check("hours_from('(1H)','(3H)','(2H)')", tgs.hours_from("(1H)", "(3H)", "(2H)"), "1H,4H,6H")
 check("hours_from('成田山(1H)','AEON(3H) →経由なし')", tgs.hours_from("成田山(1H)", "AEON(3H) →経由なし"), None)
+check("hours_from วงเล็บเต็มความกว้าง 'AEON（3H）'", tgs.hours_from("JAL FARM (1H)", "AEON（3H）"), "1H,4H")
 check("D2_RE รับ '空 13:30 1H,4H ホ'", bool(tgs.D2_RE.match("空 13:30 1H,4H ホ")), True)
 check("D2_RE ไม่รับ '空 13:30 1H 4H ホ'", bool(tgs.D2_RE.match("空 13:30 1H 4H ホ")), False)
 

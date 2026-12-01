@@ -377,7 +377,7 @@ def hours_from(*keiyu):
     for k in keiyu:
         if not k:
             continue
-        s = str(k)
+        s = unicodedata.normalize("NFKC", str(k))  # （3H） วงเล็บเต็มความกว้าง = ต้อง NFKC ก่อน
         if KEIYU_CANCEL_RE.search(s):
             return None
         vals.extend(int(m.group(1)) for m in re.finditer(r"\((\d+)H\)", s))
