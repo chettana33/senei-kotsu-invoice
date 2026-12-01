@@ -128,4 +128,14 @@ jobs:
           for fn in cgman_monitor taicho_monitor; do
             echo "$out" | grep -q "$fn" || { echo "FAIL: function $fn ไม่พบใน functions:list"; exit 1; }
           done
-          npx --yes firebase-tools@${{ env.FIREBASE_TOOLS }} functions:log --only cgman_monitor --project ${{ env.PROJECT }} --limit 3 || true
+          # 1 ธ.ค. 69: เดิม hardcode cgman_monitor + `--limit` (flag ไม่มีใน firebase-tools 15 → error เงียบ
+          # เพราะ `|| true`) ⇒ ชั้น "ดู log จริง" ตายไปโดยไม่มีใครรู้ · ใช้ -n ของ functions:log + ตาม codebase ที่ขอ
+          case "$INPUT_CB" in
+            cgman-monitor)  FNS="cgman_monitor" ;;
+            taicho-monitor) FNS="taicho_monitor" ;;
+            *)              FNS="cgman_monitor taicho_monitor" ;;
+          esac
+          for fn in $FNS; do
+            echo "== log $fn (3 บรรทัดล่าสุด) =="
+            npx --yes firebase-tools@${{ env.FIREBASE_TOOLS }} functions:log --only "$fn" -n 3 --project ${{ env.PROJECT }} || echo "WARN: functions:log ล้ม — ยังไม่บล็อก deploy แต่ต้องดู revision เอง"
+          done
