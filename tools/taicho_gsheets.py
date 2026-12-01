@@ -362,21 +362,33 @@ def fmt_time(c):
 KEIYU_CANCEL_RE = re.compile(r"経由\s*(?:なし|無し)")
 
 
-def hours_from(keiyu):
+def hours_from(*keiyu):
     """'AEON(2H)' -> '2H' / '成田山(1H)' -> '1H' / None
 
     13 ต.ค. 69 (รอบ 152 · พี่เจสั่ง "แก้"): ใบขอรถเขียนยกเลิก経由地ว่า `成田山(1H)→経由なし`
     เดิมโค้ดอ่านแค่ `(1H)` ⇒ 台帳 ยังโชว์ 1H และ diff รายงาน "ไม่มีความต่าง" (คำสั่งถูกกลืนเงียบ)
     ⇒ เจอ marker 経由なし/経由無し = ถือว่ายกเลิก経由地 คืน None (ไม่เอา nH เข้า 台帳 · บรรทัดจะกลายเป็น 변경 🟡)
     """
-    if keiyu:
-        s = str(keiyu)
+    # 1 ธ.ค. 69 (มติพี่เจ · เคส 2月6): ใบเดียวมี 2 งานในเที่ยวเดียว — 経由地① `JAL FARM(1H)` +
+    # 経由地② `AEON(3H)` · ของเดิมอ่านช่องแรกแล้วหยุด (call site `hours_from(e) or hours_from(f)`)
+    # ⇒ 台帳 ได้ `1H` เดี่ยว งานที่ 2 หาย · กติกาใหม่ = อ่านทุกช่อง ต่อด้วยคอมมาแบบ **ชั่วโมงสะสม**:
+    # `1H` แล้ว `1H+3H=4H` ⇒ '1H,4H' · งานเดียวผลเท่าเดิม ('2H')
+    vals = []
+    for k in keiyu:
+        if not k:
+            continue
+        s = str(k)
         if KEIYU_CANCEL_RE.search(s):
             return None
-        m = re.search(r"\((\d+)H\)", s)
-        if m:
-            return f"{m.group(1)}H"
-    return None
+        vals.extend(int(m.group(1)) for m in re.finditer(r"\((\d+)H\)", s))
+    if not vals:
+        return None
+    acc = 0
+    out = []
+    for v in vals:
+        acc += v
+        out.append(f"{acc}H")
+    return ",".join(out)
 
 
 # D2 ทิศทาง (mirror cloud main.py — พี่เจอนุมัติ 5 ก.ย. 69): ซ้าย=出発 ขวา=行先, 空=ฟ้า ホ=ส้ม
@@ -535,7 +547,7 @@ def read_request_form(path):
                 continue
             e = ws.cell(row=r, column=5).value  # 経由地①
             f = ws.cell(row=r, column=6).value  # 経由地②
-            h = hours_from(e) or hours_from(f)
+            h = hours_from(e, f)
             D = str(ws.cell(row=r, column=4).value or "").strip()  # 配車場所
             G = str(ws.cell(row=r, column=7).value or "").strip()  # 行先
             out.setdefault(d, []).append({"t": c, "h": h, "D": D, "G": G})
@@ -579,7 +591,7 @@ def _flag_of(line):
     return ""
 
 
-D2_RE = re.compile(r"^(?:[ホ空]\s*)?\d{1,2}[:：]\d{2}(?:\s+\d+H)?(?:\s+[ホ空])?$")
+D2_RE = re.compile(r"^(?:[ホ空]\s*)?\d{1,2}[:：]\d{2}(?:\s+\d+H(?:,\d+H)*)?(?:\s+[ホ空])?$")
 
 
 def _foreign_lines(text):

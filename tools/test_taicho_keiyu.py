@@ -37,6 +37,14 @@ check("hours_from('経由なし')", tgs.hours_from("経由なし"), None)
 check("hours_from('AEON(2H) →経由なし')", tgs.hours_from("AEON(2H) →経由なし"), None)
 check("hours_from('成田山(1H)\\n→経由無し')", tgs.hours_from("成田山(1H)\n→経由無し"), None)
 
+# ---- 2b) หลายงานในเที่ยวเดียว = ชั่วโมงสะสม '1H,4H' (มติพี่เจ 1 ธ.ค. 69 · เคส 2月6) ----
+check("hours_from('JAL FARM(1H)','AEON(3H)')", tgs.hours_from("JAL FARM(1H)", "AEON(3H)"), "1H,4H")
+check("hours_from('AEON(2H)',None)", tgs.hours_from("AEON(2H)", None), "2H")
+check("hours_from('(1H)','(3H)','(2H)')", tgs.hours_from("(1H)", "(3H)", "(2H)"), "1H,4H,6H")
+check("hours_from('成田山(1H)','AEON(3H) →経由なし')", tgs.hours_from("成田山(1H)", "AEON(3H) →経由なし"), None)
+check("D2_RE รับ '空 13:30 1H,4H ホ'", bool(tgs.D2_RE.match("空 13:30 1H,4H ホ")), True)
+check("D2_RE ไม่รับ '空 13:30 1H 4H ホ'", bool(tgs.D2_RE.match("空 13:30 1H 4H ホ")), False)
+
 # ---- 3) ใบจริง 1013: 18 ต.ค. ต้องได้ h = None (ไม่ใช่ '1H') ----
 FORM = (r"H:\My Drive\チェー（個人）\King BUS\台帳入力（配車時間入力）"
         r"\2026\10月\1013_千栄交通㈱_貸切バス手配依頼書.xlsx")
