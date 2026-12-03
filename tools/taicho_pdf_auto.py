@@ -176,7 +176,8 @@ def main():
     qa = os.path.join(TOOLS, "taicho_qa.py")
     for mmdd, pdf_path in made:
         try:
-            r = subprocess.run([py, qa, pdf_path], capture_output=True, text=True, timeout=240)
+            r = subprocess.run([py, qa, pdf_path], capture_output=True, text=True,
+                               timeout=240, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = r.stdout + r.stderr
         except Exception as e:  # noqa: BLE001
             log(f"QA ERROR {pdf_path}: {type(e).__name__}: {e}")
