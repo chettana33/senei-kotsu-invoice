@@ -5,6 +5,11 @@ invoice_edenstar_scheduled.ps1 — wrapper สำหรับ scheduled task ง
   - วันที่ 16 ของเดือน -> 前半 (1-15)  => --half front, --month = เดือนปัจจุบัน
   - วันที่ 1 ของเดือน  -> 後半 (16-สิ้นเดือน) => --half back, --month = เดือนที่แล้ว
 
+⏰ ตารางยิง (แก้ 1 ม.ค. 2027): task ยิง **วันที่ 1 และ 2** (back) / **วันที่ 16 และ 17** (front)
+   ซ้ำทุก 1 ชม. 08:00-23:00 — เพราะเดิมยิงครั้งเดียว 08:00 แล้วพลาดทั้งรอบเมื่อเครื่องไม่เปิด
+   (เคสจริง 1 ม.ค. 2027: task ไม่รัน 08:00 · รันล่าสุด 1 ธ.ค. · ไม่มี log วันนั้น)
+   กันซ้ำด้วยด่าน Test-Path ด้านล่าง (ไม่เรียก python ถ้าไฟล์มีแล้ว)
+
 ส่ง --skip-if-exists เสมอ: ถ้าไฟล์ output มีอยู่แล้ว script จะข้าม (ไม่ทับไฟล์ที่สร้าง/แก้มือ)
 + แจ้ง Discord #ai-activity-log (ผ่าน script เอง)
 log ไป %USERPROFILE%\.config\opencode\logs\invoice_edenstar_<half>_<timestamp>.log
@@ -22,13 +27,32 @@ $ErrorActionPreference = "Stop"
 
 $today = Get-Date
 if ($Month -gt 0) { $month = $Month } elseif ($Half -eq "front") { $month = $today.Month } else { $month = $today.AddMonths(-1).Month }
+# ปีของรอบงาน: back ที่ month มากกว่าเดือนปัจจุบัน = ของปีก่อน (เช่น 1 ม.ค. 2027 -> 12月 2026)
+# (เพิ่ม 1 ม.ค. 2027 — เดิมไม่ส่ง --year เลย ติด DEFAULT_YEAR=2026 ในสคริปต์ ⇒ รอบ 1月 2027 จะไปหาปี 2026)
+$year = if ($Half -eq "back" -and $month -gt $today.Month) { $today.Year - 1 } else { $today.Year }
+
+$base = "H:\My Drive\チェー（個人）\King BUS\台帳入力（配車時間入力）"
+$jp = if ($Half -eq "front") { "前半" } else { "後半" }
+$outDir = Join-Path $base ("{0}\{1}月" -f $year, $month)
+$outPath = Join-Path $outDir ("ザ エディスターホテル成田 - 請求書 - {0}月{1}.xlsx" -f $month, $jp)
 
 $scriptPath = "D:\GitHub\senei-kotsu-invoice\tools\invoice_edenstar.py"
 $logDir = Join-Path $env:USERPROFILE ".config\opencode\logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir ("invoice_edenstar_{0}_{1}.log" -f $Half, (Get-Date -Format "yyyyMMdd_HHmmss"))
 
-$pyArgs = @($scriptPath, "--month", "$month", "--half", $Half, "--skip-if-exists")
+# ── ด่านกันรันซ้ำ (root fix 1 ม.ค. 2027) ────────────────────────────────
+# task ถูกเปลี่ยนให้ยิงซ้ำหลายรอบ/2 วัน (กันพลาดตอนเครื่องไม่เปิดตอน 08:00)
+# ⇒ ถ้าไฟล์มีอยู่แล้ว ให้จบตรงนี้เลย ไม่เรียก python (กัน Discord "ข้ามสร้าง" ซ้ำ ๆ)
+if ((Test-Path $outPath) -and -not $DryRun) {
+    $skipLog = Join-Path $logDir ("invoice_edenstar_{0}_skip.log" -f $Half)
+    $line = "{0} skip — ไฟล์มีอยู่แล้ว: {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $outPath
+    Add-Content -Path $skipLog -Value $line -Encoding UTF8
+    Write-Host $line
+    exit 0
+}
+
+$pyArgs = @($scriptPath, "--month", "$month", "--year", "$year", "--half", $Half, "--skip-if-exists")
 if ($DryRun) { $pyArgs += "--dry-run" }
 
 Write-Host "== invoice_edenstar_scheduled: half=$Half month=$month dryrun=$DryRun =="
