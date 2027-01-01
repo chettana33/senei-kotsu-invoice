@@ -397,7 +397,9 @@ def main() -> int:
     parser.add_argument("--out-dir", default=None, help="โฟลเดอร์ output (default: <base>/<year>/<MM>月)")
     parser.add_argument("--no-email", action="store_true", help="ข้ามการร่างเมล์ (draft)")
     parser.add_argument("--no-discord", action="store_true", help="ข้ามการแจ้ง Discord")
-    parser.add_argument("--skip-if-exists", action="store_true", help="ถ้าไฟล์ output มีอยู่แล้ว → ข้ามไม่ทับ + แจ้ง Discord (ใช้กับ scheduled task รอบอัตโนมัติ)")
+    parser.add_argument("--skip-if-exists", action="store_true", help="ถ้าไฟล์ output มีอยู่แล้ว → ข้ามไม่ทับ + แจ้ง Discord (คงไว้เพื่อความเข้ากันได้ — ตอนนี้เป็นค่าเริ่มต้นอยู่แล้ว)")
+    parser.add_argument("--overwrite", action="store_true", help="อนุญาตให้เขียนทับไฟล์ invoice ที่มีอยู่ (ค่าเริ่มต้น = ห้ามทับ) — เพิ่ม 1 ม.ค. 2027")
+    parser.add_argument("--draft-only", action="store_true", help="ไม่เขียนไฟล์ใหม่ — สร้างเฉพาะร่างเมล์จากไฟล์ที่มีอยู่ (รอบซ้ำที่ไฟล์เสร็จแล้วแต่ยังไม่มีร่างเมล์) — เพิ่ม 1 ม.ค. 2027")
     parser.add_argument("--dry-run", action="store_true", help="แสดงแผน ไม่เขียนไฟล์/ไม่สร้าง draft/ไม่ส่ง Discord")
     args = parser.parse_args()
 
@@ -431,8 +433,11 @@ def main() -> int:
     # 2) สร้างไฟล์ invoice
     out_name = f"ザ エディスターホテル成田 - 請求書 - {args.month}月{half_jp}.xlsx"
     out_path = os.path.join(out_dir, out_name)
-    # guard: ไฟล์มีอยู่แล้ว → ข้ามไม่ทับ (รอบอัตโนมัติ 16/1 — กันทับไฟล์ที่สร้าง/แก้มือแล้ว)
-    if args.skip_if_exists and os.path.exists(out_path) and not args.dry_run:
+    # guard: ไฟล์มีอยู่แล้ว → ข้ามไม่ทับ **เป็นค่าเริ่มต้น** (แก้ 1 ม.ค. 2027)
+    # เดิมต้องส่ง --skip-if-exists ⇒ รันมือด้วย python ตรง ๆ เขียนทับไฟล์ที่สร้าง/แก้มือแล้วได้
+    # ตอนนี้ต้องส่ง --overwrite เท่านั้นจึงจะทับ
+    file_ready = os.path.exists(out_path) and os.path.getsize(out_path) > 0
+    if file_ready and not args.overwrite and not args.draft_only and not args.dry_run:
         mtime = dt.datetime.fromtimestamp(os.path.getmtime(out_path)).strftime("%Y-%m-%d %H:%M")
         print(f"⏭️ ไฟล์มีอยู่แล้ว (สร้าง {mtime}) — ข้ามสร้าง ไม่ทับ: {out_path}")
         skip_msg = (f"⏭️ {MODEL_NAME}: ไฟล์ invoice {args.year}年{args.month}月{half_jp} มีอยู่แล้ว (สร้าง {mtime}) "
@@ -443,8 +448,13 @@ def main() -> int:
             print(f"      {send_discord(skip_msg)}")
         return 0
     print(f"\n[2/4] สร้างไฟล์: {out_path}")
+    if args.draft_only and not file_ready:
+        print("      ⚠️ --draft-only แต่ไม่พบไฟล์ปลายทาง — ยกเลิก")
+        return 1
     print(f"      NO: {invoice_no(args.year, args.month, args.half)} | แท็บ: ({tab_number(args.half)}) | กำหนดชำระ: {payment_deadline(args.year, args.month, args.half)}")
-    if args.dry_run:
+    if args.draft_only:
+        print("      (draft-only) ใช้ไฟล์เดิม ไม่เขียนใหม่")
+    elif args.dry_run:
         print("      (dry-run) ข้ามการเขียนไฟล์")
     else:
         os.makedirs(out_dir, exist_ok=True)

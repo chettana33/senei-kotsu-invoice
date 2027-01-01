@@ -5,10 +5,10 @@ invoice_edenstar_scheduled.ps1 — wrapper สำหรับ scheduled task ง
   - วันที่ 16 ของเดือน -> 前半 (1-15)  => --half front, --month = เดือนปัจจุบัน
   - วันที่ 1 ของเดือน  -> 後半 (16-สิ้นเดือน) => --half back, --month = เดือนที่แล้ว
 
-⏰ ตารางยิง (แก้ 1 ม.ค. 2027): task ยิง **วันที่ 1 และ 2** (back) / **วันที่ 16 และ 17** (front)
+⏰ ตารางยิง (แก้ 1 ม.ค. 2027): task ยิง **วันที่ 1-5** (back) / **วันที่ 16-20** (front)
    ซ้ำทุก 1 ชม. 08:00-23:00 — เพราะเดิมยิงครั้งเดียว 08:00 แล้วพลาดทั้งรอบเมื่อเครื่องไม่เปิด
    (เคสจริง 1 ม.ค. 2027: task ไม่รัน 08:00 · รันล่าสุด 1 ธ.ค. · ไม่มี log วันนั้น)
-   กันซ้ำด้วยด่าน Test-Path ด้านล่าง (ไม่เรียก python ถ้าไฟล์มีแล้ว)
+   กันซ้ำด้วยด่าน Test-Path ด้านล่าง (ไม่เรียก python ถ้าไฟล์มีแล้ว) + ด่านหน้าต่างวัน (1-5 / 16-20)
 
 ส่ง --skip-if-exists เสมอ: ถ้าไฟล์ output มีอยู่แล้ว script จะข้าม (ไม่ทับไฟล์ที่สร้าง/แก้มือ)
 + แจ้ง Discord #ai-activity-log (ผ่าน script เอง)
@@ -41,10 +41,22 @@ $logDir = Join-Path $env:USERPROFILE ".config\opencode\logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir ("invoice_edenstar_{0}_{1}.log" -f $Half, (Get-Date -Format "yyyyMMdd_HHmmss"))
 
+# ── ด่านหน้าต่างวัน (กัน missed-trigger ข้ามเดือน — เพิ่ม 1 ม.ค. 2027) ──
+# back ยิงได้เฉพาะวันที่ 1-5 ของเดือน · front เฉพาะ 16-20
+# ถ้าเครื่องปิดจน task ถูกสั่งย้อนหลังไปเดือนถัดไป จะไม่สร้างใบผิดงวด
+$dayWin = if ($Half -eq "back") { 1..5 } else { 16..20 }
+if ($dayWin -notcontains $today.Day) {
+    $skipLogDay = Join-Path $logDir ("invoice_edenstar_{0}_skip.log" -f $Half)
+    $lineDay = "{0} skip-day — วันนี้วันที่ {1} ไม่อยู่ในหน้าต่าง {2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $today.Day, (($dayWin) -join ",")
+    Add-Content -Path $skipLogDay -Value $lineDay -Encoding UTF8
+    Write-Host $lineDay
+    exit 0
+}
+
 # ── ด่านกันรันซ้ำ (root fix 1 ม.ค. 2027) ────────────────────────────────
-# task ถูกเปลี่ยนให้ยิงซ้ำหลายรอบ/2 วัน (กันพลาดตอนเครื่องไม่เปิดตอน 08:00)
-# ⇒ ถ้าไฟล์มีอยู่แล้ว ให้จบตรงนี้เลย ไม่เรียก python (กัน Discord "ข้ามสร้าง" ซ้ำ ๆ)
-if ((Test-Path $outPath) -and -not $DryRun) {
+# task ถูกเปลี่ยนให้ยิงซ้ำหลายรอบ/หลายวัน (กันพลาดตอนเครื่องไม่เปิดตอน 08:00)
+# ⇒ ถ้าไฟล์มีอยู่แล้ว (และไม่ใช่ไฟล์ศูนย์ไบต์) ให้จบตรงนี้เลย ไม่เรียก python (กัน Discord ซ้ำ)
+if ((Test-Path $outPath) -and ((Get-Item $outPath).Length -gt 0) -and -not $DryRun) {
     $skipLog = Join-Path $logDir ("invoice_edenstar_{0}_skip.log" -f $Half)
     $line = "{0} skip — ไฟล์มีอยู่แล้ว: {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $outPath
     Add-Content -Path $skipLog -Value $line -Encoding UTF8
